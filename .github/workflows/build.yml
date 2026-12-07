@@ -64,7 +64,20 @@ jobs:
           gradle-version: '8.9'
 
       - name: Build debug APK
-        run: gradle --no-daemon assembleDebug --stacktrace
+        shell: bash
+        run: |
+          set +e
+          gradle --no-daemon assembleDebug --stacktrace 2>&1 | tee build.log
+          result=${PIPESTATUS[0]}
+          exit $result
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kostyanovna-build-log
+          path: build.log
+          if-no-files-found: warn
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
