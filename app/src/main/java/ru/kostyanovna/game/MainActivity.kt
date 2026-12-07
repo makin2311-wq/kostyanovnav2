@@ -9,6 +9,9 @@ import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ImageView
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.widget.ScrollView
 import android.widget.TextView
 import java.util.Locale
@@ -16,7 +19,9 @@ import kotlin.math.max
 import kotlin.math.min
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
-    private lateinit var cat: TextView
+    private lateinit var cat: ImageView
+    private val catFrames = mutableListOf<Bitmap>()
+    private var currentFrame = -1
     private lateinit var moodText: TextView
     private lateinit var statsText: TextView
     private var mood = 72
@@ -44,7 +49,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         setContentView(scroll)
 
         page.addView(TextView(this).apply {
-            text = "КОСТЯНОВНА 🐾"
+            text = "КОТ КОСТЯНЧИКУС"
             textSize = 27f
             gravity = Gravity.CENTER
             setTextColor(android.graphics.Color.rgb(150, 45, 80))
@@ -59,10 +64,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         page.addView(moodText, matchWrap())
 
-        cat = TextView(this).apply {
-            textSize = 142f
-            gravity = Gravity.CENTER
+        loadCatFrames()
+        cat = ImageView(this).apply {
             contentDescription = "Кот Костянчикус"
+            scaleType = ImageView.ScaleType.FIT_CENTER
             setOnClickListener { pet() }
         }
         page.addView(cat, LinearLayout.LayoutParams(-1, dp(270)).apply {
@@ -77,11 +82,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         page.addView(statsText, matchWrap())
 
-        addActionRow(page, "Погладить 💗", "Покормить 🐟", { pet() }, { feed() })
-        addActionRow(page, "Поиграть 🎾", "Спать 🌙", { play() }, { sleep() })
-        addActionRow(page, "Микрофон 🎙", "Разбудить ☀️", { listen() }, { wake() })
+        addActionRow(page, "Погладить", "Покормить", { pet() }, { feed() })
+        addActionRow(page, "Поиграть", "Спать", { play() }, { sleep() })
+        addActionRow(page, "Поговорить", "Разбудить", { listen() }, { wake() })
         page.addView(TextView(this).apply {
-            text = "Нажми на Костяновну или выбери действие — у Костянчикуса меняется настроение!"
+            text = "Коснись Костянчикуса или выбери действие — он отреагирует."
             textSize = 13f
             gravity = Gravity.CENTER
             setTextColor(android.graphics.Color.rgb(135, 90, 105))
@@ -152,19 +157,41 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun loadCatFrames() {
+        val options = BitmapFactory.Options().apply { inScaled = false }
+        val atlas = BitmapFactory.decodeResource(resources, R.drawable.kostyanchikus_atlas, options)
+        val cellWidth = atlas.width / 3
+        val cellHeight = atlas.height / 2
+        for (row in 0..1) {
+            for (column in 0..2) {
+                catFrames.add(Bitmap.createBitmap(atlas, column * cellWidth, row * cellHeight, cellWidth, cellHeight))
+            }
+        }
+        atlas.recycle()
+    }
+
     private fun updateUi(sticker: Int) {
-        cat.text = when (sticker) {
-            1 -> "😻"
-            2 -> "😽"
-            3 -> "😺"
-            4 -> "😴"
-            5 -> "😼"
-            else -> "🐱"
+        val frame = when {
+            sleeping -> 4
+            food < 25 -> 2
+            mood < 25 -> 3
+            sticker in 0..5 -> sticker
+            mood > 85 -> 5
+            else -> 0
+        }
+        if (frame != currentFrame && catFrames.size == 6) {
+            currentFrame = frame
+            cat.animate().cancel()
+            cat.animate().alpha(0f).setDuration(100).withEndAction {
+                cat.setImageBitmap(catFrames[frame])
+                cat.animate().alpha(1f).setDuration(180).start()
+            }.start()
         }
         moodText.text = when {
-            sleeping -> "Тсс… Костянчикус спит 😴"
-            food < 25 -> "Костянчикус проголодался…"
-            mood > 85 -> "Костянчикус доволен собой 😼"
+            sleeping -> "Тсс… Костянчикус спит"
+            food < 25 -> "Костянчикус проголодался"
+            mood < 25 -> "Костянчикус чем-то недоволен"
+            mood > 85 -> "Костянчикус доволен собой"
             else -> "Ну что, чем займёмся?"
         }
         updateStats()
@@ -179,7 +206,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (readyToSpeak) voice?.language = Locale("ru", "RU")
     }
     override fun onDestroy() {
-        voice?.stop(); voice?.shutdown(); super.onDestroy()
+        voice?.stop(); voice?.shutdown(); catFrames.forEach { it.recycle() }; super.onDestroy()
     }
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
     private fun matchWrap() = LinearLayout.LayoutParams(-1, -2)
