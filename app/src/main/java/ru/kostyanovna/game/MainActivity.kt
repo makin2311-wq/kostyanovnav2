@@ -1,213 +1,485 @@
 package ru.kostyanovna.game
 
 import android.app.Activity
-import android.content.Intent
-import android.os.Bundle
-import android.speech.RecognizerIntent
-import android.speech.tts.TextToSpeech
-import android.view.Gravity
-import android.view.View
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.ImageView
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.View
+import android.view.animation.AccelerateDecelerateInterpolator
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
-import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.random.Random
 
-class MainActivity : Activity(), TextToSpeech.OnInitListener {
+class MainActivity : Activity() {
+    private val handler = Handler(Looper.getMainLooper())
+    private val frames = mutableListOf<Bitmap>()
     private lateinit var cat: ImageView
-    private val catFrames = mutableListOf<Bitmap>()
-    private var currentFrame = -1
-    private lateinit var moodText: TextView
-    private lateinit var statsText: TextView
-    private var mood = 72
-    private var food = 68
-    private var energy = 82
+    private lateinit var status: TextView
+    private lateinit var bubble: TextView
+    private lateinit var moodBar: ProgressBar
+    private lateinit var foodBar: ProgressBar
+    private lateinit var energyBar: ProgressBar
+    private lateinit var moodValue: TextView
+    private lateinit var foodValue: TextView
+    private lateinit var energyValue: TextView
+    private lateinit var soundButton: TextView
+    private var frameNow = -1
+    private var mood = 76
+    private var food = 72
+    private var energy = 84
     private var sleeping = false
-    private var voice: TextToSpeech? = null
-    private val listenCode = 41
-    private var readyToSpeak = false
+    private var soundOn = true
+    private var player: MediaPlayer? = null
+
+    private val idleTask = object : Runnable {
+        override fun run() {
+            if (!sleeping && soundOn && Random.nextInt(100) < 42) {
+                say(listOf("Мяу?", "Эй, ты там!", "Погладить не забыл?", "Мр-р-р…").random())
+                playSound(MEOW)
+                setFrame(if (food < 25) 2 else 0)
+            }
+            handler.postDelayed(this, Random.nextLong(38_000L, 72_000L))
+        }
+    }
+
+    private val needsTask = object : Runnable {
+        override fun run() {
+            if (!sleeping) {
+                food = max(0, food - 2)
+                energy = max(0, energy - 1)
+                if (food < 20) mood = max(0, mood - 2)
+            } else {
+                energy = min(100, energy + 5)
+                food = max(0, food - 1)
+            }
+            updateStats()
+            updateStatus()
+            handler.postDelayed(this, 60_000L)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        voice = TextToSpeech(this, this)
-        window.statusBarColor = android.graphics.Color.rgb(255, 226, 236)
-        window.navigationBarColor = android.graphics.Color.rgb(255, 226, 236)
+        val prefs = getSharedPreferences("cat_state", Context.MODE_PRIVATE)
+        mood = prefs.getInt("mood", mood)
+        food = prefs.getInt("food", food)
+        energy = prefs.getInt("energy", energy)
+        soundOn = prefs.getBoolean("sound", true)
+
+        window.statusBarColor = Color.rgb(255, 239, 244)
+        window.navigationBarColor = Color.rgb(255, 239, 244)
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
 
+        loadFrames()
+        buildScreen()
+        showFrame(0)
+        updateStats()
+        updateStatus()
+        startBreathing()
+        handler.postDelayed(idleTask, 30_000L)
+        handler.postDelayed(needsTask, 60_000L)
+    }
+
+    private fun buildScreen() {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(20), dp(18), dp(20), dp(18))
-            setBackgroundColor(android.graphics.Color.rgb(255, 239, 244))
+            setPadding(dp(18), dp(14), dp(18), dp(24))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.rgb(255, 239, 245), Color.rgb(250, 231, 240))
+            )
         }
-        val scroll = ScrollView(this).apply { addView(page) }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(page)
+        }
         setContentView(scroll)
 
-        page.addView(TextView(this).apply {
-            text = "КОТ КОСТЯНЧИКУС"
-            textSize = 27f
-            gravity = Gravity.CENTER
-            setTextColor(android.graphics.Color.rgb(150, 45, 80))
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-        }, matchWrap())
-
-        moodText = TextView(this).apply {
-            textSize = 16f
-            gravity = Gravity.CENTER
-            setTextColor(android.graphics.Color.rgb(110, 50, 70))
-            setPadding(0, dp(8), 0, dp(4))
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        page.addView(moodText, matchWrap())
+        val heading = TextView(this).apply {
+            text = "КОСТЯНОВНА"
+            textSize = 23f
+            letterSpacing = 0.06f
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+            setTextColor(Color.rgb(116, 47, 77))
+        }
+        header.addView(heading, LinearLayout.LayoutParams(0, dp(48), 1f))
+        soundButton = TextView(this).apply {
+            textSize = 20f
+            gravity = Gravity.CENTER
+            background = pill(Color.WHITE)
+            setOnClickListener {
+                soundOn = !soundOn
+                text = if (soundOn) "♫" else "×"
+                getSharedPreferences("cat_state", 0).edit().putBoolean("sound", soundOn).apply()
+                say(if (soundOn) "Звук включён" else "Тихий режим")
+                if (!soundOn) stopSound()
+            }
+        }
+        soundButton.text = if (soundOn) "♫" else "×"
+        header.addView(soundButton, LinearLayout.LayoutParams(dp(48), dp(42)))
+        page.addView(header)
 
-        loadCatFrames()
+        val sub = TextView(this).apply {
+            text = "Твой домашний пушистый характер"
+            textSize = 13f
+            setTextColor(Color.rgb(157, 111, 132))
+            setPadding(0, 0, 0, dp(12))
+        }
+        page.addView(sub)
+
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(14), dp(14), dp(14), dp(16))
+            background = rounded(Color.WHITE, 30)
+            elevation = dp(5).toFloat()
+        }
+        status = TextView(this).apply {
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(125, 59, 85))
+        }
+        hero.addView(status, LinearLayout.LayoutParams(-1, dp(28)))
+
         cat = ImageView(this).apply {
             contentDescription = "Кот Костянчикус"
             scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
             setOnClickListener { pet() }
+            setOnLongClickListener { play(); true }
         }
-        page.addView(cat, LinearLayout.LayoutParams(-1, dp(270)).apply {
-            topMargin = dp(6); bottomMargin = dp(6)
+        hero.addView(cat, LinearLayout.LayoutParams(-1, dp(252)))
+
+        bubble = TextView(this).apply {
+            text = "Ну что, человек, чем займёмся?"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(116, 58, 82))
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = rounded(Color.rgb(255, 239, 245), 22)
+        }
+        hero.addView(bubble, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(4)
         })
+        page.addView(hero)
 
-        statsText = TextView(this).apply {
-            textSize = 15f
-            gravity = Gravity.CENTER
-            setTextColor(android.graphics.Color.rgb(100, 54, 72))
-            setPadding(0, dp(8), 0, dp(14))
+        val statsCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = rounded(Color.WHITE, 24)
+            elevation = dp(2).toFloat()
         }
-        page.addView(statsText, matchWrap())
+        val statsTitle = TextView(this).apply {
+            text = "СОСТОЯНИЕ КОСТЯНЧИКУСА"
+            textSize = 12f
+            letterSpacing = 0.08f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(157, 104, 128))
+        }
+        statsCard.addView(statsTitle)
+        val moodRow = addStat(statsCard, "Настроение", Color.rgb(242, 119, 157))
+        moodBar = moodRow.first; moodValue = moodRow.second
+        val foodRow = addStat(statsCard, "Сытость", Color.rgb(242, 177, 91))
+        foodBar = foodRow.first; foodValue = foodRow.second
+        val energyRow = addStat(statsCard, "Энергия", Color.rgb(113, 174, 218))
+        energyBar = energyRow.first; energyValue = energyRow.second
+        page.addView(statsCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
 
-        addActionRow(page, "Погладить", "Покормить", { pet() }, { feed() })
-        addActionRow(page, "Поиграть", "Спать", { play() }, { sleep() })
-        addActionRow(page, "Поговорить", "Разбудить", { listen() }, { wake() })
-        page.addView(TextView(this).apply {
-            text = "Коснись Костянчикуса или выбери действие — он отреагирует."
-            textSize = 13f
+        val actionsTitle = TextView(this).apply {
+            text = "ЧЕМ ПОРАДОВАТЬ КОТА"
+            textSize = 12f
+            letterSpacing = 0.08f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(157, 104, 128))
+            setPadding(dp(2), dp(18), 0, dp(9))
+        }
+        page.addView(actionsTitle)
+
+        addActionGrid(page,
+            arrayOf("♡  Погладить", "🥣  Покормить", "✦  Поиграть", "☾  Уложить спать"),
+            arrayOf({ pet() }, { feed() }, { play() }, { sleep() })
+        )
+        val hint = TextView(this).apply {
+            text = "Коснись самого Костянчикуса — он тоже реагирует. Долгое нажатие запускает игру."
+            textSize = 12f
             gravity = Gravity.CENTER
-            setTextColor(android.graphics.Color.rgb(135, 90, 105))
-            setPadding(0, dp(16), 0, 0)
-        }, matchWrap())
-        updateUi(0)
+            setTextColor(Color.rgb(165, 126, 145))
+            setPadding(dp(8), dp(12), dp(8), 0)
+        }
+        page.addView(hint)
     }
 
-    private fun addActionRow(parent: LinearLayout, left: String, right: String, a: () -> Unit, b: () -> Unit) {
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        row.addView(makeButton(left, a), LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginEnd = dp(6); bottomMargin = dp(8) })
-        row.addView(makeButton(right, b), LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginStart = dp(6); bottomMargin = dp(8) })
-        parent.addView(row, matchWrap())
+    private fun addStat(parent: LinearLayout, title: String, tint: Int): Pair<ProgressBar, TextView> {
+        val line = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(10), 0, dp(2))
+        }
+        val label = TextView(this).apply {
+            text = title
+            textSize = 13f
+            setTextColor(Color.rgb(105, 78, 91))
+        }
+        val value = TextView(this).apply {
+            text = "0%"
+            textSize = 12f
+            gravity = Gravity.RIGHT
+            setTextColor(Color.rgb(135, 91, 111))
+        }
+        val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        top.addView(label, LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(value, LinearLayout.LayoutParams(dp(42), -2))
+        labels.addView(top)
+        val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progressTintList = android.content.res.ColorStateList.valueOf(tint)
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(247, 232, 239))
+            progress = 50
+        }
+        labels.addView(bar, LinearLayout.LayoutParams(-1, dp(7)).apply { topMargin = dp(6) })
+        line.addView(labels, LinearLayout.LayoutParams(-1, -2))
+        parent.addView(line)
+        return Pair(bar, value)
     }
 
-    private fun makeButton(label: String, action: () -> Unit) = Button(this).apply {
-        text = label
-        textSize = 14f
-        isAllCaps = false
-        setTextColor(android.graphics.Color.rgb(112, 38, 67))
-        setBackgroundTintList(android.content.res.ColorStateList.valueOf(android.graphics.Color.rgb(255, 203, 219)))
-        setOnClickListener { action() }
+    private fun addActionGrid(parent: LinearLayout, labels: Array<String>, actions: Array<() -> Unit>) {
+        for (row in 0..1) {
+            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (col in 0..1) {
+                val index = row * 2 + col
+                val button = TextView(this).apply {
+                    text = labels[index]
+                    textSize = 14f
+                    typeface = Typeface.DEFAULT_BOLD
+                    gravity = Gravity.CENTER
+                    setTextColor(Color.rgb(119, 54, 82))
+                    background = rounded(Color.WHITE, 20)
+                    elevation = dp(2).toFloat()
+                    setPadding(dp(8), dp(14), dp(8), dp(14))
+                    setOnClickListener { actions[index].invoke() }
+                }
+                line.addView(button, LinearLayout.LayoutParams(0, dp(58), 1f).apply {
+                    if (col == 0) marginEnd = dp(6) else marginStart = dp(6)
+                    bottomMargin = dp(10)
+                })
+            }
+            parent.addView(line)
+        }
     }
 
     private fun pet() {
-        mood = min(100, mood + 9); energy = max(0, energy - 2)
-        updateUi(1)
+        if (sleeping) wake()
+        mood = min(100, mood + 10)
+        energy = max(0, energy - 1)
+        showFrame(0)
+        say("Мр-р-р… Вот это я понимаю, сервис!")
+        playSound(PURR)
+        bounce()
+        updateAll()
     }
+
     private fun feed() {
-        food = min(100, food + 28); mood = min(100, mood + 5)
-        updateUi(5)
+        food = min(100, food + 30)
+        mood = min(100, mood + 5)
+        sleeping = false
+        showFrame(1)
+        say("Хрум-хрум. Вот теперь можно жить.")
+        playSound(MEOW)
+        bounce()
+        updateAll()
     }
+
     private fun play() {
-        mood = min(100, mood + 16); food = max(0, food - 12); energy = max(0, energy - 15)
-        updateUi(1)
+        if (sleeping) sleeping = false
+        mood = min(100, mood + 16)
+        food = max(0, food - 8)
+        energy = max(0, energy - 13)
+        showFrame(1)
+        say("А ну-ка, догоняй!")
+        playSound(MEOW)
+        cat.animate().cancel()
+        cat.animate().translationX(dp(18).toFloat()).setDuration(120)
+            .withEndAction { cat.animate().translationX(0f).setDuration(180).start() }.start()
+        updateAll()
     }
+
     private fun sleep() {
-        sleeping = true; energy = min(100, energy + 10)
-        updateUi(4)
+        sleeping = true
+        energy = min(100, energy + 15)
+        showFrame(4)
+        say("Я не сплю. Я экономлю энергию…")
+        playSound(PURR)
+        updateAll()
     }
+
     private fun wake() {
-        sleeping = false; energy = min(100, energy + 5); mood = min(100, mood + 3)
-        updateUi(0)
-    }
-    private fun listen() {
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Скажи что-нибудь Костянчикусу")
-        }
-        try { startActivityForResult(intent, listenCode) }
-        catch (_: Exception) {
-            moodText.text = "Распознавание речи недоступно на этом устройстве"
-        }
+        sleeping = false
+        energy = min(100, energy + 3)
+        showFrame(5)
+        say("Я уже встал. Где завтрак?")
+        playSound(MEOW)
+        updateAll()
     }
 
-    @Deprecated("Deprecated in Android")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == listenCode && resultCode == Activity.RESULT_OK) {
-            val words = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
-            if (words.isNotBlank()) {
-                moodText.text = "Костянчикус услышал: «$words»"
-                if (readyToSpeak) voice?.speak(words, TextToSpeech.QUEUE_FLUSH, null, "kostyanovna_echo")
-                mood = min(100, mood + 4)
-                updateStats()
-            }
-        }
-    }
-
-    private fun loadCatFrames() {
-        val options = BitmapFactory.Options().apply { inScaled = false }
-        val atlas = BitmapFactory.decodeResource(resources, R.drawable.kostyanchikus_atlas, options)
-        val cellWidth = atlas.width / 3
-        val cellHeight = atlas.height / 2
-        for (row in 0..1) {
-            for (column in 0..2) {
-                catFrames.add(Bitmap.createBitmap(atlas, column * cellWidth, row * cellHeight, cellWidth, cellHeight))
-            }
-        }
-        atlas.recycle()
-    }
-
-    private fun updateUi(sticker: Int) {
-        val frame = when {
-            sleeping -> 4
-            food < 25 -> 2
-            mood < 25 -> 3
-            sticker in 0..5 -> sticker
-            mood > 85 -> 5
-            else -> 0
-        }
-        if (frame != currentFrame && catFrames.size == 6) {
-            currentFrame = frame
-            cat.animate().cancel()
-            cat.animate().alpha(0f).setDuration(100).withEndAction {
-                cat.setImageBitmap(catFrames[frame])
-                cat.animate().alpha(1f).setDuration(180).start()
-            }.start()
-        }
-        moodText.text = when {
-            sleeping -> "Тсс… Костянчикус спит"
-            food < 25 -> "Костянчикус проголодался"
-            mood < 25 -> "Костянчикус чем-то недоволен"
-            mood > 85 -> "Костянчикус доволен собой"
-            else -> "Ну что, чем займёмся?"
-        }
+    private fun updateAll() {
         updateStats()
+        updateStatus()
+        getSharedPreferences("cat_state", 0).edit()
+            .putInt("mood", mood).putInt("food", food).putInt("energy", energy).apply()
     }
 
     private fun updateStats() {
-        statsText.text = "Настроение: $mood/100     Сытость: $food/100\nЭнергия: $energy/100"
+        moodBar.progress = mood
+        foodBar.progress = food
+        energyBar.progress = energy
+        moodValue.text = "$mood%"
+        foodValue.text = "$food%"
+        energyValue.text = "$energy%"
     }
 
-    override fun onInit(status: Int) {
-        readyToSpeak = status == TextToSpeech.SUCCESS
-        if (readyToSpeak) voice?.language = Locale("ru", "RU")
+    private fun updateStatus() {
+        status.text = when {
+            sleeping -> "Z z z  •  Костянчикус отдыхает"
+            food < 20 -> "Костянчикус голоден. Срочно нужна миска!"
+            energy < 18 -> "Котик устал и хочет отдохнуть"
+            mood > 85 -> "Костянчикус доволен жизнью"
+            mood < 25 -> "Костянчикус слегка обижен"
+            else -> "Костянчикус наблюдает за тобой"
+        }
     }
-    override fun onDestroy() {
-        voice?.stop(); voice?.shutdown(); catFrames.forEach { it.recycle() }; super.onDestroy()
+
+    private fun say(message: String) {
+        if (::bubble.isInitialized) bubble.text = message
     }
+
+    private fun loadFrames() {
+        try {
+            val atlas = BitmapFactory.decodeResource(resources, R.drawable.kostyanchikus_atlas)
+            val w = atlas.width / 3
+            val h = atlas.height / 2
+            for (r in 0..1) for (c in 0..2) {
+                frames.add(Bitmap.createBitmap(atlas, c * w, r * h, w, h))
+            }
+            atlas.recycle()
+        } catch (_: Exception) { }
+    }
+
+    private fun showFrame(index: Int) {
+        if (frames.isEmpty() || !::cat.isInitialized) return
+        val safe = index.coerceIn(0, frames.lastIndex)
+        if (safe == frameNow) return
+        frameNow = safe
+        cat.animate().cancel()
+        cat.animate().alpha(0.25f).setDuration(90).withEndAction {
+            cat.setImageBitmap(frames[safe])
+            cat.animate().alpha(1f).setDuration(170).start()
+        }.start()
+    }
+
+    private fun startBreathing() {
+        if (!::cat.isInitialized) return
+        cat.animate().cancel()
+        cat.scaleX = 1f
+        cat.scaleY = 1f
+        cat.animate().scaleX(1.025f).scaleY(0.975f).translationY(-dp(5).toFloat())
+            .setDuration(1500).setInterpolator(AccelerateDecelerateInterpolator())
+            .withEndAction {
+                cat.animate().scaleX(1f).scaleY(1f).translationY(0f)
+                    .setDuration(1500).setInterpolator(AccelerateDecelerateInterpolator())
+                    .withEndAction { startBreathing() }.start()
+            }.start()
+    }
+
+    private fun bounce() {
+        cat.animate().cancel()
+        cat.animate().translationY(-dp(16).toFloat()).setDuration(130)
+            .withEndAction {
+                cat.animate().translationY(0f).setDuration(220).start()
+                startBreathing()
+            }.start()
+    }
+
+    private fun playSound(url: String) {
+        if (!soundOn) return
+        stopSound()
+        try {
+            player = MediaPlayer().apply {
+                setAudioAttributes(AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_GAME)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                setDataSource(url)
+                setOnPreparedListener { it.start() }
+                setOnCompletionListener { it.release(); if (player === it) player = null }
+                setOnErrorListener { mp, _, _ -> mp.release(); if (player === mp) player = null; true }
+                prepareAsync()
+            }
+        } catch (_: Exception) { }
+    }
+
+    private fun stopSound() {
+        try { player?.stop() } catch (_: Exception) { }
+        try { player?.release() } catch (_: Exception) { }
+        player = null
+    }
+
+    private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(radius).toFloat()
+    }
+
+    private fun pill(color: Int) = rounded(color, 24).apply {
+        setStroke(dp(1), Color.rgb(247, 218, 230))
+    }
+
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
-    private fun matchWrap() = LinearLayout.LayoutParams(-1, -2)
+
+    override fun onPause() {
+        super.onPause()
+        handler.removeCallbacks(idleTask)
+        handler.removeCallbacks(needsTask)
+        stopSound()
+        getSharedPreferences("cat_state", 0).edit()
+            .putInt("mood", mood).putInt("food", food).putInt("energy", energy).apply()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::cat.isInitialized) {
+            handler.postDelayed(idleTask, 35_000L)
+            handler.postDelayed(needsTask, 60_000L)
+        }
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        stopSound()
+        frames.forEach { if (!it.isRecycled) it.recycle() }
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val MEOW = "https://sfxmint.com/dl/animal-cat-meow-46.mp3"
+        private const val PURR = "https://sfxmint.com/dl/cat-purr-08.mp3"
+    }
 }
