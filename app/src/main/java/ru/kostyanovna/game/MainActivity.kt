@@ -49,7 +49,7 @@ class MainActivity : Activity() {
         override fun run() {
             if (!sleeping && soundOn && Random.nextInt(100) < 42) {
                 say(listOf("Мяу?", "Эй, ты там!", "Погладить не забыл?", "Мр-р-р…").random())
-                playSound(MEOW)
+                playSound(R.raw.cat_meow)
                 setFrame(if (food < 25) 2 else 0)
             }
             handler.postDelayed(this, Random.nextLong(38_000L, 72_000L))
@@ -294,7 +294,7 @@ class MainActivity : Activity() {
         energy = max(0, energy - 1)
         showFrame(0)
         say("Мр-р-р… Вот это я понимаю, сервис!")
-        playSound(PURR)
+        playSound(R.raw.cat_purr)
         bounce()
         updateAll()
     }
@@ -420,20 +420,13 @@ class MainActivity : Activity() {
             }.start()
     }
 
-    private fun playSound(url: String) {
+    private fun playSound(resourceId: Int) {
         if (!soundOn) return
         stopSound()
         try {
-            player = MediaPlayer().apply {
-                setAudioAttributes(AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_GAME)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
-                setDataSource(url)
-                setOnPreparedListener { it.start() }
-                setOnCompletionListener { it.release(); if (player === it) player = null }
-                setOnErrorListener { mp, _, _ -> mp.release(); if (player === mp) player = null; true }
-                prepareAsync()
-            }
+            player = MediaPlayer.create(this, resourceId)
+            player?.setOnCompletionListener { it.release(); if (player === it) player = null }
+            player?.start()
         } catch (_: Exception) { }
     }
 
@@ -478,8 +471,5 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    companion object {
-        private const val MEOW = "https://sfxmint.com/dl/animal-cat-meow-46.mp3"
-        private const val PURR = "https://sfxmint.com/dl/cat-purr-08.mp3"
-    }
+    companion object
 }
