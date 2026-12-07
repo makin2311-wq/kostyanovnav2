@@ -8,7 +8,6 @@ import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -154,10 +153,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun updateUi(sticker: Int) {
-        val bitmap = BitmapFactory.decodeResource(resources, R.drawable.kostyanovna_stickers)
-        val col = sticker % 3
-        val row = sticker / 3
-        cat.setImageBitmap(BitmapFactory.createBitmap(bitmap, col * bitmap.width / 3, row * bitmap.height / 2, bitmap.width / 3, bitmap.height / 2))
+        cat.text = when (sticker) {
+            1 -> "😻"
+            2 -> "😽"
+            3 -> "😺"
+            4 -> "😴"
+            5 -> "😼"
+            else -> "🐱"
+        }
         moodText.text = when {
             sleeping -> "Тсс… Костяновна спит 😴"
             food < 25 -> "Костяновна проголодалась…"
