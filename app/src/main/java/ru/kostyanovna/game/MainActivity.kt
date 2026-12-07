@@ -2,8 +2,6 @@ package ru.kostyanovna.game
 
 import android.app.Activity
 import android.content.Intent
-import android.graphics.BitmapFactory
-import android.graphics.Rect
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
@@ -19,7 +17,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
-    private lateinit var cat: ImageView
+    private lateinit var cat: TextView
     private lateinit var moodText: TextView
     private lateinit var statsText: TextView
     private var mood = 72
@@ -62,9 +60,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         page.addView(moodText, matchWrap())
 
-        cat = ImageView(this).apply {
-            adjustViewBounds = true
-            scaleType = ImageView.ScaleType.FIT_CENTER
+        cat = TextView(this).apply {
+            textSize = 142f
+            gravity = Gravity.CENTER
             contentDescription = "Костяновна"
             setOnClickListener { pet() }
         }
