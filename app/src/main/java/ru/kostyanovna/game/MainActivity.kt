@@ -62,7 +62,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         cat = TextView(this).apply {
             textSize = 142f
             gravity = Gravity.CENTER
-            contentDescription = "Костяновна"
+            contentDescription = "Кот Костянчикус"
             setOnClickListener { pet() }
         }
         page.addView(cat, LinearLayout.LayoutParams(-1, dp(270)).apply {
@@ -81,7 +81,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addActionRow(page, "Поиграть 🎾", "Спать 🌙", { play() }, { sleep() })
         addActionRow(page, "Микрофон 🎙", "Разбудить ☀️", { listen() }, { wake() })
         page.addView(TextView(this).apply {
-            text = "Нажми на Костяновну или выбери действие — у неё меняется настроение!"
+            text = "Нажми на Костяновну или выбери действие — у Костянчикуса меняется настроение!"
             textSize = 13f
             gravity = Gravity.CENTER
             setTextColor(android.graphics.Color.rgb(135, 90, 105))
@@ -130,7 +130,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Скажи что-нибудь Костяновне")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Скажи что-нибудь Костянчикусу")
         }
         try { startActivityForResult(intent, listenCode) }
         catch (_: Exception) {
@@ -144,7 +144,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (requestCode == listenCode && resultCode == Activity.RESULT_OK) {
             val words = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
             if (words.isNotBlank()) {
-                moodText.text = "Костяновна услышала: «$words»"
+                moodText.text = "Костянчикус услышал: «$words»"
                 if (readyToSpeak) voice?.speak(words, TextToSpeech.QUEUE_FLUSH, null, "kostyanovna_echo")
                 mood = min(100, mood + 4)
                 updateStats()
@@ -162,9 +162,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             else -> "🐱"
         }
         moodText.text = when {
-            sleeping -> "Тсс… Костяновна спит 😴"
-            food < 25 -> "Костяновна проголодалась…"
-            mood > 85 -> "Костяновна довольна собой 😼"
+            sleeping -> "Тсс… Костянчикус спит 😴"
+            food < 25 -> "Костянчикус проголодался…"
+            mood > 85 -> "Костянчикус доволен собой 😼"
             else -> "Ну что, чем займёмся?"
         }
         updateStats()
