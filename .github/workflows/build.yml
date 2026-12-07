@@ -14,11 +14,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Download CC0 cat sound effects
+      - name: Download cat sound effects
         run: |
           mkdir -p app/src/main/res/raw
-          curl --fail --location --connect-timeout 8 --max-time 25 "https://sfxmint.com/dl/animal-cat-meow-46.mp3" -o app/src/main/res/raw/cat_meow.mp3 || true
-          curl --fail --location --connect-timeout 8 --max-time 25 "https://sfxmint.com/dl/cat-purr-08.mp3" -o app/src/main/res/raw/cat_purr.mp3 || true
+          curl --fail --location --retry 2 --connect-timeout 8 --max-time 25 "https://upload.wikimedia.org/wikipedia/commons/8/81/Meow_of_a_Siamese_cat_-_freemaster2.wav" -o app/src/main/res/raw/cat_meow.wav || true
+          curl --fail --location --retry 2 --connect-timeout 8 --max-time 25 "https://commons.wikimedia.org/wiki/Special:Redirect/file/Cat_purring_%28Mimi%29.ogg" -o app/src/main/res/raw/cat_purr.ogg || true
           python3 - <<'PY'
           import math, os, wave, struct
           rate = 22050
@@ -31,13 +31,13 @@ jobs:
                       v = max(-1.0, min(1.0, fn(t, duration)))
                       frames += struct.pack("<h", int(v * 26000))
                   w.writeframes(frames)
-          if not os.path.exists("app/src/main/res/raw/cat_meow.mp3"):
+          if not os.path.exists("app/src/main/res/raw/cat_meow.wav"):
               def meow(t, d):
                   env = min(1, t*12) * min(1, (d-t)*5)
                   f = 760 - 260*t/d + 18*math.sin(2*math.pi*5*t)
                   return env * (0.58*math.sin(2*math.pi*f*t) + 0.24*math.sin(4*math.pi*f*t) + 0.12*math.sin(6*math.pi*f*t))
               write("app/src/main/res/raw/cat_meow.wav", 1.45, meow)
-          if not os.path.exists("app/src/main/res/raw/cat_purr.mp3"):
+          if not os.path.exists("app/src/main/res/raw/cat_purr.ogg"):
               def purr(t, d):
                   pulse = 0.45 + 0.55*(0.5+0.5*math.sin(2*math.pi*25*t))
                   return pulse * (0.42*math.sin(2*math.pi*32*t) + 0.16*math.sin(2*math.pi*64*t))
