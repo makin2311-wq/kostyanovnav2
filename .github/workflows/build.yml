@@ -14,6 +14,32 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Prepare high-resolution transparent cat atlas
+        run: |
+          python3 -m pip install --quiet pillow numpy opencv-python-headless
+          python3 - <<'PY'
+          from PIL import Image
+          import cv2
+          import numpy as np
+          src = "kostyanchikus_original-1.png"
+          out = "app/src/main/res/drawable-nodpi/kostyanchikus_atlas.png"
+          image = Image.open(src).convert("RGB")
+          if image.size != (1536, 1024):
+              raise SystemExit(f"Unexpected original image size: {image.size}")
+          rgb = np.asarray(image)
+          gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+          spread = rgb.max(axis=2).astype(np.int16) - rgb.min(axis=2).astype(np.int16)
+          candidates = ((spread < 10) & (gray > 205)).astype(np.uint8)
+          count, labels, stats, centers = cv2.connectedComponentsWithStats(candidates, 8)
+          edge_labels = np.unique(np.concatenate((labels[0], labels[-1], labels[:, 0], labels[:, -1])))
+          background = np.isin(labels, edge_labels) & (labels > 0)
+          alpha = np.where(background, 0, 255).astype(np.uint8)
+          rgba = np.dstack((rgb, alpha))
+          Image.fromarray(rgba, "RGBA").save(out, optimize=True)
+          print(f"Created {out}; transparent pixels: {int(background.sum())}")
+          PY
+          rm -f app/src/main/res/drawable-nodpi/kostyanchikus_atlas.webp
+
       - name: Download cat sound effects
         run: |
           mkdir -p app/src/main/res/raw
