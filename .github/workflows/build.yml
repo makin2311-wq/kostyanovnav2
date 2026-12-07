@@ -17,8 +17,46 @@ jobs:
       - name: Download CC0 cat sound effects
         run: |
           mkdir -p app/src/main/res/raw
-          curl --fail --location --retry 3 "https://sfxmint.com/dl/animal-cat-meow-46.mp3" -o app/src/main/res/raw/cat_meow.mp3
-          curl --fail --location --retry 3 "https://sfxmint.com/dl/cat-purr-08.mp3" -o app/src/main/res/raw/cat_purr.mp3
+          if ! curl --fail --location --connect-timeout 8 --max-time 25 "https://sfxmint.com/dl/animal-cat-meow-46.mp3" -o app/src/main/res/raw/cat_meow.mp3; then
+            python3 - <<'PY'
+          import math, wave, struct
+          rate = 22050
+          def write(path, duration, fn):
+              with wave.open(path, "wb") as w:
+                  w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate)
+                  frames = bytearray()
+                  for i in range(int(rate * duration)):
+                      t = i / rate
+                      v = max(-1.0, min(1.0, fn(t, duration)))
+                      frames += struct.pack("<h", int(v * 26000))
+                  w.writeframes(frames)
+          def meow(t, d):
+              env = min(1, t*12) * min(1, (d-t)*5)
+              f = 760 - 260*t/d + 18*math.sin(2*math.pi*5*t)
+              return env * (0.58*math.sin(2*math.pi*f*t) + 0.24*math.sin(4*math.pi*f*t) + 0.12*math.sin(6*math.pi*f*t))
+          def purr(t, d):
+              pulse = 0.45 + 0.55*(0.5+0.5*math.sin(2*math.pi*25*t))
+              return pulse * (0.42*math.sin(2*math.pi*32*t) + 0.16*math.sin(2*math.pi*64*t))
+          write("app/src/main/res/raw/cat_meow.wav", 1.45, meow)
+          write("app/src/main/res/raw/cat_purr.wav", 3.2, purr)
+          PY
+          fi
+          if ! curl --fail --location --connect-timeout 8 --max-time 25 "https://sfxmint.com/dl/cat-purr-08.mp3" -o app/src/main/res/raw/cat_purr.mp3; then
+            if [ ! -f app/src/main/res/raw/cat_purr.wav ]; then
+              python3 - <<'PY'
+          import math, wave, struct
+          rate = 22050
+          with wave.open("app/src/main/res/raw/cat_purr.wav", "wb") as w:
+              w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate)
+              frames = bytearray()
+              for i in range(rate*3):
+                  t=i/rate; pulse=0.45+0.55*(0.5+0.5*math.sin(2*math.pi*25*t))
+                  v=pulse*(0.42*math.sin(2*math.pi*32*t)+0.16*math.sin(2*math.pi*64*t))
+                  frames += struct.pack("<h", int(max(-1,min(1,v))*26000))
+              w.writeframes(frames)
+          PY
+            fi
+          fi
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
