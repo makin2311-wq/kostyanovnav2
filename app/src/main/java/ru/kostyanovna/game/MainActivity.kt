@@ -50,7 +50,7 @@ class MainActivity : Activity() {
             if (!sleeping && soundOn && Random.nextInt(100) < 42) {
                 say(listOf("Мяу?", "Эй, ты там!", "Погладить не забыл?", "Мр-р-р…").random())
                 playSound(R.raw.cat_meow)
-                setFrame(if (food < 25) 2 else 0)
+                showFrame(if (food < 25) 2 else 0)
             }
             handler.postDelayed(this, Random.nextLong(38_000L, 72_000L))
         }
@@ -305,7 +305,7 @@ class MainActivity : Activity() {
         sleeping = false
         showFrame(1)
         say("Хрум-хрум. Вот теперь можно жить.")
-        playSound(MEOW)
+        playSound(R.raw.cat_meow)
         bounce()
         updateAll()
     }
@@ -317,7 +317,7 @@ class MainActivity : Activity() {
         energy = max(0, energy - 13)
         showFrame(1)
         say("А ну-ка, догоняй!")
-        playSound(MEOW)
+        playSound(R.raw.cat_meow)
         cat.animate().cancel()
         cat.animate().translationX(dp(18).toFloat()).setDuration(120)
             .withEndAction { cat.animate().translationX(0f).setDuration(180).start() }.start()
@@ -329,7 +329,7 @@ class MainActivity : Activity() {
         energy = min(100, energy + 15)
         showFrame(4)
         say("Я не сплю. Я экономлю энергию…")
-        playSound(PURR)
+        playSound(R.raw.cat_purr)
         updateAll()
     }
 
@@ -338,7 +338,7 @@ class MainActivity : Activity() {
         energy = min(100, energy + 3)
         showFrame(5)
         say("Я уже встал. Где завтрак?")
-        playSound(MEOW)
+        playSound(R.raw.cat_meow)
         updateAll()
     }
 
